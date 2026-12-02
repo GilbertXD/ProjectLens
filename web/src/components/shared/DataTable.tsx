@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react'
+import { useI18n } from '@/i18n/I18nProvider'
 
-export function DataTable({ columns, rows, label, empty = 'No entries.' }: {
+export function DataTable({ columns, rows, label, empty }: {
   columns: string[]
   rows: { key: string; cells: ReactNode[] }[]
   label: string
   empty?: string
 }) {
-  if (!rows.length) return <p className="rule-message">{empty}</p>
+  const { messages } = useI18n()
+  if (!rows.length) return <p className="rule-message">{empty ?? messages.common.noEntries}</p>
   return (
     <div className="table-scroll">
       <table className="data-table" aria-label={label}>

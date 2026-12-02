@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import type { ReactNode } from 'react'
+import { useI18n } from '@/i18n/I18nProvider'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
 
@@ -18,6 +19,7 @@ export function ConfirmDialog({
   open, title, description, impact, confirmLabel, pending = false, onConfirm, onCancel,
 }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const { messages } = useI18n()
 
   return (
     <Dialog
@@ -28,7 +30,7 @@ export function ConfirmDialog({
       onDismiss={onCancel}
       actions={(
         <>
-          <Button ref={cancelRef} variant="secondary" onClick={onCancel}>Cancel</Button>
+          <Button ref={cancelRef} variant="secondary" onClick={onCancel}>{messages.common.cancel}</Button>
           <Button variant="danger" disabled={pending} onClick={onConfirm}>{confirmLabel}</Button>
         </>
       )}

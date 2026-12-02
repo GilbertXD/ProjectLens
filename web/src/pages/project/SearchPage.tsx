@@ -6,19 +6,18 @@ import { projectSearchParams, searchScopes, type SearchFilters } from '@/api/end
 import { useProjectSearch, useRepositories } from '@/api/queries'
 import { SafeSnippet } from '@/components/shared/SafeSnippet'
 import { PageHeading } from '@/components/shared/SectionRule'
-import { documentPath, formatDate, repositoryPath, shortSha } from '@/components/shared/format'
+import { documentPath, repositoryPath, shortSha } from '@/components/shared/format'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Pagination } from '@/components/ui/Pagination'
 import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { useI18n } from '@/i18n/I18nProvider'
 import type { RepositoryRole, SearchHit, SearchResult, SearchScope, SearchSourceType } from '@/types/domain'
 import { useProject } from './workspace'
 
 const limit = 20
-const allSources: { value: SearchSourceType; label: string }[] = [
-  { value: 'local_git', label: 'Local Git' }, { value: 'github', label: 'GitHub' }, { value: 'document', label: 'Documents' },
-]
+const sourceTypes: readonly SearchSourceType[] = ['local_git', 'github', 'document']
 
 function searchDraft(params: URLSearchParams) {
   const scope = params.get('scope') as SearchScope
@@ -34,8 +33,7 @@ function searchDraft(params: URLSearchParams) {
     repository_ids: cross ? values('repository_ids') : [],
     repository_role: repositoryRole,
     include_project_documents: cross && params.get('include_project_documents') === 'true',
-    source_type: allSources.map(({ value }) => value)
-      .filter((value) => selectedSources.includes(value) && (scope !== 'project' || value === 'document')),
+    source_type: sourceTypes.filter((value) => selectedSources.includes(value) && (scope !== 'project' || value === 'document')),
     path_prefix: scope === 'project' ? '' : params.get('path_prefix') ?? '',
   }
 }
@@ -56,6 +54,8 @@ function searchUrl(filters: SearchFilters) {
 }
 
 function SearchHitRow({ projectId, hit }: { projectId: string; hit: SearchHit }) {
+  const { messages, formatDate, formatNumber } = useI18n()
+  const t = messages.searchPage
   const { document_id, document_version, repository_id, repository_name, repository_role, path, line, url,
     snapshot_version, commit_hash } = hit.location
   const file = hit.kind === 'source_file'
@@ -76,24 +76,26 @@ function SearchHitRow({ projectId, hit }: { projectId: string; hit: SearchHit })
     <div className="metadata">
       <StatusBadge status={hit.source_type === 'document' ? 'Document' : hit.source_type} />
       {repository_role && <StatusBadge status={repository_role} />}
-      <span>{repository_name ?? (repository_id ? 'Repository' : 'Project documents')}</span>
+      <span>{repository_name ?? (repository_id ? t.repositoryFallback : t.projectDocumentsFallback)}</span>
       {file && commit_hash && <code title={commit_hash}>{shortSha(commit_hash)}</code>}
-      {file && snapshot_version !== undefined && <span>Snapshot <code>v{snapshot_version}</code></span>}
+      {file && snapshot_version !== undefined && <span>{t.snapshot} <code>v{snapshot_version}</code></span>}
       {!file && document_version !== undefined && <code>v{document_version}</code>}
-      <span>Score {hit.score.toLocaleString('en', { maximumFractionDigits: 3 })}</span>
-      <span>Updated {formatDate(hit.updated_at)}</span>
+      <span>{t.score} {formatNumber(hit.score, { maximumFractionDigits: 3 })}</span>
+      <span>{t.updated} {formatDate(hit.updated_at)}</span>
     </div>
     <p className={file ? 'code-snippet' : undefined}><SafeSnippet snippet={hit.snippet} /></p>
-    {external && <div><a className="text-link search-external" href={external} target="_blank" rel="noreferrer">View on GitHub</a></div>}
+    {external && <div><a className="text-link search-external" href={external} target="_blank" rel="noreferrer">{t.viewOnGithub}</a></div>}
   </li>
 }
 
 function SearchResults({ projectId, result, onOffsetChange }: {
   projectId: string; result: SearchResult; onOffsetChange: (offset: number) => void
 }) {
-  return <section className="section-rule" aria-label="Search results">
+  const { messages } = useI18n()
+  const t = messages.searchPage
+  return <section className="section-rule" aria-label={t.resultsAria}>
     <div className="section-heading">
-      <h2>Results <span className="muted">({result.total})</span></h2>
+      <h2>{t.resultsHeading} <span className="muted">({result.total})</span></h2>
       <div className="metadata search-diagnostics">
         {result.cache_status && <span><code>X-Search-Cache</code> {result.cache_status}</span>}
         <span><code>X-Search-Version</code> {result.search_version}</span>
@@ -101,7 +103,7 @@ function SearchResults({ projectId, result, onOffsetChange }: {
     </div>
     {result.items.length ? <ul className="result-list">{result.items.map((hit) =>
       <SearchHitRow key={hit.kind + ':' + hit.id} projectId={projectId} hit={hit} />)}
-    </ul> : <p className="rule-message">No matches. Try a different query or broaden the scope.</p>}
+    </ul> : <p className="rule-message">{t.empty}</p>}
     <Pagination total={result.total} limit={result.limit} offset={result.offset} onOffsetChange={onOffsetChange} />
   </section>
 }
@@ -109,6 +111,8 @@ function SearchResults({ projectId, result, onOffsetChange }: {
 function SearchWorkspace({ projectId, params, setParams }: {
   projectId: string; params: URLSearchParams; setParams: (params: URLSearchParams) => void
 }) {
+  const { messages } = useI18n()
+  const t = messages.searchPage
   const repositoryQuery = useRepositories(projectId, { limit: 100 })
   const repositories = repositoryQuery.data?.items ?? []
   const [draft, setDraft] = useState(() => searchDraft(params))
@@ -122,7 +126,7 @@ function SearchWorkspace({ projectId, params, setParams }: {
   const cross = scope === 'cross_repository'
   const single = scope === 'repository'
   const projectOnly = scope === 'project'
-  const sources = projectOnly ? allSources.filter(({ value }) => value === 'document') : allSources
+  const sources = projectOnly ? sourceTypes.filter((value) => value === 'document') : sourceTypes
 
   function update(fields: Partial<SearchDraft>) {
     setDraft((current) => ({ ...current, ...fields }))
@@ -139,7 +143,7 @@ function SearchWorkspace({ projectId, params, setParams }: {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const filters = validFilters(draft, 0)
-    if (!filters) return setError(!draft.q.trim() ? 'Enter a search query.' : !scope ? 'Choose a search scope.' : 'Choose a repository.')
+    if (!filters) return setError(!draft.q.trim() ? t.missingQuery : !scope ? t.missingScope : t.missingRepository)
     setError('')
     setScopeChanged(false)
     const next = searchUrl(filters)
@@ -150,60 +154,60 @@ function SearchWorkspace({ projectId, params, setParams }: {
   return <>
     <form className="search-form" onSubmit={submit}>
       <div className="search-line">
-        <Input type="search" label="Query" name="q" maxLength={200} placeholder="Search code and documents" required
+        <Input type="search" label={t.queryLabel} name="q" maxLength={200} placeholder={t.queryPlaceholder} required
           value={draft.q} onChange={(event) => update({ q: event.target.value })} />
-        <Select label="Search scope" required value={scope}
+        <Select label={t.scopeLabel} required value={scope}
           onChange={(event) => changeScope(event.target.value as SearchScope | '')}>
-          <option value="">Select a scope</option><option value="project">Project documents</option>
-          <option value="repository">Single repository</option><option value="cross_repository">Cross-repository</option>
-          <option value="all">All project knowledge</option>
+          <option value="">{t.selectScope}</option><option value="project">{t.scopes.project}</option>
+          <option value="repository">{t.scopes.repository}</option><option value="cross_repository">{t.scopes.cross_repository}</option>
+          <option value="all">{t.scopes.all}</option>
         </Select>
-        <Button type="submit">Search</Button>
+        <Button type="submit">{t.searchButton}</Button>
       </div>
       {scope && <div className="search-options">
         {(cross || single) && <>
-          {repositoryQuery.isPending && <p className="muted" role="status">Loading repositories…</p>}
+          {repositoryQuery.isPending && <p className="muted" role="status">{t.loadingRepositories}</p>}
           {repositoryQuery.error && <ApiFailure error={repositoryQuery.error} retry={() => { void repositoryQuery.refetch() }} />}
           <div className="filters">
-            {single && <Select label="Repository" required value={repository_id}
+            {single && <Select label={t.repositoryLabel} required value={repository_id}
               onChange={(event) => update({ repository_id: event.target.value })}>
-              <option value="">Select a repository</option>
+              <option value="">{t.selectRepository}</option>
               {repository_id && !repositories.some(({ id }) => id === repository_id) &&
                 <option value={repository_id}>{repository_id}</option>}
               {repositories.map((repo) => <option value={repo.id} key={repo.id}>{repo.name}</option>)}
             </Select>}
             {cross && <>
-              <fieldset className="check-group"><legend>Repositories</legend>
+              <fieldset className="check-group"><legend>{t.repositoriesLegend}</legend>
                 {repositories.length ? repositories.map((repo) => <label key={repo.id}>
                   <input type="checkbox" checked={repository_ids.includes(repo.id)} onChange={(event) => update({
                     repository_ids: event.target.checked ? [...repository_ids, repo.id] : repository_ids.filter((id) => id !== repo.id),
                   })} />{repo.name}
                 </label>) : !repositoryQuery.isPending && !repositoryQuery.error &&
-                  <p className="muted">Associate repositories to search their content.</p>}
+                  <p className="muted">{t.noRepositories}</p>}
               </fieldset>
-              <Select label="Repository role" value={repository_role} onChange={(event) =>
+              <Select label={t.repositoryRole} value={repository_role} onChange={(event) =>
                 update({ repository_role: event.target.value as RepositoryRole | '' })}>
-                <option value="">All roles</option><option value="primary">Primary</option><option value="reference">Reference</option>
+                <option value="">{t.allRoles}</option><option value="primary">{t.primary}</option><option value="reference">{t.reference}</option>
               </Select>
             </>}
           </div>
         </>}
         {cross && <label className="check"><input type="checkbox" checked={include_project_documents}
-          onChange={(event) => update({ include_project_documents: event.target.checked })} />Include project documents</label>}
+          onChange={(event) => update({ include_project_documents: event.target.checked })} />{t.includeProjectDocuments}</label>}
         <div className="filters search-source-filters">
-          <fieldset className="check-group"><legend>Source type</legend>
-            {sources.map(({ value, label }) => <label key={value}><input type="checkbox" checked={source_type.includes(value)}
+          <fieldset className="check-group"><legend>{t.sourceTypeLegend}</legend>
+            {sources.map((value) => <label key={value}><input type="checkbox" checked={source_type.includes(value)}
               onChange={(event) => update({
                 source_type: event.target.checked ? [...source_type, value] : source_type.filter((type) => type !== value),
-              })} />{label}</label>)}
+              })} />{t.sources[value]}</label>)}
           </fieldset>
-          {!projectOnly && <Input label="Path prefix" value={path_prefix} placeholder="internal/"
+          {!projectOnly && <Input label={t.pathPrefix} value={path_prefix} placeholder="internal/"
             onChange={(event) => update({ path_prefix: event.target.value })} />}
         </div>
       </div>}
       {error && <p role="alert" className="field-error">{error}</p>}
     </form>
-    {submitted && !scopeChanged && <ApiContent query={search} loading="Searching…">
+    {submitted && !scopeChanged && <ApiContent query={search} loading={t.searching}>
       {search.data && <SearchResults projectId={projectId} result={search.data}
         onOffsetChange={(nextOffset) => setParams(searchUrl({ ...submitted, offset: nextOffset }))} />}
     </ApiContent>}
@@ -212,9 +216,11 @@ function SearchWorkspace({ projectId, params, setParams }: {
 
 export function SearchPage() {
   const project = useProject()
+  const { messages } = useI18n()
+  const t = messages.searchPage
   const [params, setParams] = useSearchParams()
   return <>
-    <PageHeading title="Search" description="Search Markdown documents and files in active repository snapshots." />
+    <PageHeading title={t.title} description={t.description} />
     <SearchWorkspace key={project.id + '?' + params.toString()} projectId={project.id} params={params} setParams={setParams} />
   </>
 }

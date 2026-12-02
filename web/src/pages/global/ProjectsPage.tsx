@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { LensMark } from '@/components/brand/LensMark'
 import { DataTable } from '@/components/shared/DataTable'
 import { ProjectDialog } from '@/components/shared/ProjectDialog'
-import { formatDate, projectPath } from '@/components/shared/format'
+import { projectPath } from '@/components/shared/format'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Pagination } from '@/components/ui/Pagination'
@@ -11,12 +11,15 @@ import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { ApiContent, ApiFailure } from '@/api/ApiFeedback'
 import { useArchiveProject, useDeleteProject, useProjects } from '@/api/queries'
+import { useI18n } from '@/i18n/I18nProvider'
 import type { Project, ProjectStatus } from '@/types/domain'
 
 const limit = 8
 
 export function ProjectsPage() {
   const navigate = useNavigate()
+  const { messages, formatDate } = useI18n()
+  const t = messages.projectsPage
   const [filter, setFilter] = useState<ProjectStatus | ''>('')
   const [pageOffset, setOffset] = useState(0)
   const [editor, setEditor] = useState<Project | 'create'>()
@@ -35,32 +38,32 @@ export function ProjectsPage() {
   return (
     <main id="main-content" tabIndex={-1} className="home-container global-home">
       <header className="home-heading">
-        <div><h1>Projects</h1><p>See beyond the code.</p></div>
+        <div><h1>{t.title}</h1><p>{t.tagline}</p></div>
         <LensMark className="home-heading__mark" />
       </header>
       <div className="list-toolbar">
-        <Select label="Project status" value={filter} onChange={(event) => { setFilter(event.target.value as ProjectStatus | ''); setOffset(0) }}>
-          <option value="">All</option><option value="active">Active</option><option value="archived">Archived</option>
+        <Select label={t.statusFilter} value={filter} onChange={(event) => { setFilter(event.target.value as ProjectStatus | ''); setOffset(0) }}>
+          <option value="">{t.all}</option><option value="active">{t.active}</option><option value="archived">{t.archived}</option>
         </Select>
-        <Button onClick={() => setEditor('create')}>Create project</Button>
+        <Button onClick={() => setEditor('create')}>{t.createProject}</Button>
       </div>
       {archive.error && <ApiFailure error={archive.error} />}
-      <ApiContent query={query} loading="Loading projects…">
-        <DataTable label="Projects" columns={['Name', 'Description', 'Status', 'Updated', 'Actions']}
-          empty="No projects match this status."
+      <ApiContent query={query} loading={t.loading}>
+        <DataTable label={t.tableLabel} columns={t.columns}
+          empty={t.empty}
           rows={page?.items.map((project) => ({
             key: project.id,
             cells: [
               <div className="stacked-cell"><strong>{project.name}</strong><code className={project.slug.length > 24 ? 'slug--long' : undefined}>{project.slug}</code></div>,
-              project.description || '—', <StatusBadge status={project.status} />,
+              project.description || messages.common.dash, <StatusBadge status={project.status} />,
               <time dateTime={project.updated_at}>{formatDate(project.updated_at)}</time>,
               <div className="inline-actions">
-                <Link className="text-link" to={projectPath(project.id)} aria-label={`Open ${project.name}`}>Open</Link>
-                <Button size="sm" variant="ghost" onClick={() => setEditor(project)}>Edit</Button>
+                <Link className="text-link" to={projectPath(project.id)} aria-label={t.openAria(project.name)}>{t.open}</Link>
+                <Button size="sm" variant="ghost" onClick={() => setEditor(project)}>{t.edit}</Button>
                 <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate(project)}>
-                  {project.status === 'active' ? 'Archive' : 'Restore'}
+                  {project.status === 'active' ? t.archive : t.restore}
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setDeleting(project)}>Delete</Button>
+                <Button size="sm" variant="ghost" onClick={() => setDeleting(project)}>{t.delete}</Button>
               </div>,
             ],
           })) ?? []}
@@ -69,12 +72,12 @@ export function ProjectsPage() {
       </ApiContent>
       {editor && <ProjectDialog project={editor === 'create' ? undefined : editor} onDismiss={() => setEditor(undefined)}
         onSaved={(id) => { setEditor(undefined); if (editor === 'create') void navigate(projectPath(id)) }} />}
-      <ConfirmDialog open={Boolean(deleting)} title="Delete project" description={deleting?.name}
+      <ConfirmDialog open={Boolean(deleting)} title={t.deleteTitle} description={deleting?.name}
         impact={<>
-          <p>This permanently deletes the project, its repository associations, snapshots, indexed files, imported history and activity, sync policies, and all project and repository documents. Active project jobs receive cancellation requests.</p>
+          <p>{t.deleteImpact}</p>
           {remove.error && <ApiFailure error={remove.error} />}
         </>}
-        confirmLabel="Delete project" pending={remove.isPending} onCancel={() => { if (!remove.isPending) { setDeleting(undefined); remove.reset() } }} onConfirm={() => {
+        confirmLabel={t.deleteConfirm} pending={remove.isPending} onCancel={() => { if (!remove.isPending) { setDeleting(undefined); remove.reset() } }} onConfirm={() => {
           if (deleting) remove.mutate(deleting.id, { onSuccess: () => setDeleting(undefined) })
         }} />
     </main>

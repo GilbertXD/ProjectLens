@@ -7,19 +7,20 @@ import { documentMaxBytes } from '@/api/endpoints'
 import { useDeleteDocument, useDocument, useRepository, useUpdateDocument } from '@/api/queries'
 import { SafeMarkdown } from '@/components/shared/SafeMarkdown'
 import { PageHeading } from '@/components/shared/SectionRule'
-import { formatDate, projectPath, repositoryPath } from '@/components/shared/format'
+import { projectPath, repositoryPath } from '@/components/shared/format'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ErrorBanner } from '@/components/ui/ErrorBanner'
 import { Input } from '@/components/ui/Input'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { useI18n } from '@/i18n/I18nProvider'
 import type { Document } from '@/types/domain'
 import { DocumentOriginTag } from './DocumentTable'
 import { useProject } from './workspace'
 
 const MarkdownEditor = lazy(() => import('@/components/code/MarkdownEditor')
   .then(({ MarkdownEditor }) => ({ default: MarkdownEditor })))
-const viewLabels = { split: 'Split view', editor: 'Editor', preview: 'Preview' }
+type ViewMode = 'split' | 'editor' | 'preview'
 type Draft = Pick<Document, 'title' | 'content' | 'version'>
 type Conflict = {
   operation: 'save' | 'delete'
@@ -48,39 +49,42 @@ function VersionConflict({ conflict, draft, busy, canSave, onRefresh, onReload, 
   conflict: Conflict; draft: Draft; busy: boolean; canSave: boolean
   onRefresh: () => void; onReload: () => void; onOverwrite: (version: number) => void; onKeep: () => void
 }) {
+  const { messages } = useI18n()
+  const t = messages.documentsPage.detail
   const { operation, error, latest, refreshError } = conflict
-  return <section className="document-conflict" aria-label="Version conflict">
+  return <section className="document-conflict" aria-label={t.conflictAria}>
     <ErrorBanner code={`409 ${error.code}`} requestId={error.requestId}
-      message={operation === 'save' ? 'The document changed on the server. Your draft is still available.'
-        : 'The document changed on the server. Review the latest version, then confirm deletion again.'} />
-    {refreshError && <ApiFailure error={refreshError} hint="Could not load the latest version." retry={onRefresh} />}
-    {!latest && !refreshError && <p role="status">Loading latest version…</p>}
+      message={operation === 'save' ? t.conflictSaveMessage : t.conflictDeleteMessage} />
+    {refreshError && <ApiFailure error={refreshError} hint={t.conflictRefreshHint} retry={onRefresh} />}
+    {!latest && !refreshError && <p role="status">{t.loadingLatest}</p>}
     {latest && <>
       <div className={operation === 'save' ? 'split-pane conflict-versions' : 'conflict-versions'}>
         {operation === 'save' && <section>
-          <h2>Your draft (from v{draft.version})</h2>
+          <h2>{t.yourDraft(draft.version)}</h2>
           <p className="conflict-title">{draft.title}</p>
           <SafeMarkdown content={draft.content} />
         </section>}
         <section>
-          <h2>Latest server version (v{latest.version})</h2>
+          <h2>{t.latestVersion(latest.version)}</h2>
           <p className="conflict-title">{latest.title}</p>
           <SafeMarkdown content={latest.content} />
         </section>
       </div>
       {operation === 'save' && <div className="inline-actions">
-        <Button variant="secondary" disabled={busy} onClick={onReload}>Reload latest version</Button>
-        <Button disabled={busy || !canSave} onClick={() => onOverwrite(latest.version)}>Save my draft over v{latest.version}</Button>
+        <Button variant="secondary" disabled={busy} onClick={onReload}>{t.reloadLatest}</Button>
+        <Button disabled={busy || !canSave} onClick={() => onOverwrite(latest.version)}>{t.overwriteDraft(latest.version)}</Button>
       </div>}
     </>}
     {operation === 'delete' && !busy && <div>
-      <Button variant="secondary" onClick={onKeep}>Keep document</Button>
+      <Button variant="secondary" onClick={onKeep}>{t.keepDocument}</Button>
     </div>}
   </section>
 }
 
 function DocumentEditor({ document, refresh }: { document: Document; refresh: () => Promise<Document> }) {
   const navigate = useNavigate()
+  const { messages, formatDate, formatNumber } = useI18n()
+  const t = messages.documentsPage.detail
   const update = useUpdateDocument(document.project_id, document.id)
   const remove = useDeleteDocument(document.project_id, document.id)
   const back = projectPath(document.project_id) + '/documents'
@@ -88,7 +92,7 @@ function DocumentEditor({ document, refresh }: { document: Document; refresh: ()
   const [deleteTarget, setDeleteTarget] = useState<Document>()
   const [conflict, setConflict] = useState<Conflict>()
   const [saved, setSaved] = useState(false)
-  const [view, setView] = useState<keyof typeof viewLabels>('split')
+  const [view, setView] = useState<ViewMode>('split')
   const current = draft ?? document
   const reviewed = conflict?.operation === 'delete' ? conflict.latest : document
   const busy = update.isPending || remove.isPending || Boolean(conflict && !conflict.latest && !conflict.refreshError)
@@ -149,12 +153,12 @@ function DocumentEditor({ document, refresh }: { document: Document; refresh: ()
   return <>
     <PageHeading title={document.title} actions={<Button variant="danger" size="sm"
       disabled={busy || !reviewed || conflict?.operation === 'save'}
-      onClick={() => setDeleteTarget(reviewed)}>Delete document</Button>} />
+      onClick={() => setDeleteTarget(reviewed)}>{t.deleteDocument}</Button>} />
     <div className="metadata">
       <DocumentOwnership document={document} />
       <code>v{document.version}</code>
-      <span>{document.content_bytes.toLocaleString('en')} bytes</span>
-      <span>Updated {formatDate(document.updated_at)}</span>
+      <span>{t.bytes(formatNumber(document.content_bytes))}</span>
+      <span>{t.updated} {formatDate(document.updated_at)}</span>
     </div>
     {conflict && <VersionConflict conflict={conflict} draft={current} busy={busy} canSave={canSave}
       onRefresh={() => { void loadConflict(conflict.operation, conflict.error) }}
@@ -170,36 +174,36 @@ function DocumentEditor({ document, refresh }: { document: Document; refresh: ()
       }} />}
     {apiError && !isVersionConflict(apiError) && <ApiFailure error={apiError} />}
     <form className="document-form" onSubmit={submit}>
-      <Input required label="Title" value={current.title} disabled={busy}
+      <Input required label={t.titleLabel} value={current.title} disabled={busy}
         onChange={(event) => edit({ title: event.target.value })} />
-      <div className="inline-actions" aria-label="Editor view" role="group">
-        {(Object.keys(viewLabels) as (keyof typeof viewLabels)[]).map((mode) => <Button key={mode} size="sm"
+      <div className="inline-actions" aria-label={t.editorViewAria} role="group">
+        {(Object.keys(t.views) as ViewMode[]).map((mode) => <Button key={mode} size="sm"
           variant={view === mode ? 'primary' : 'secondary'} aria-pressed={view === mode} onClick={() => setView(mode)}>
-          {viewLabels[mode]}
+          {t.views[mode]}
         </Button>)}
       </div>
       <div className={view === 'split' ? 'split-pane document-panes' : 'document-panes'}>
         <div hidden={view === 'preview'} inert={busy}>
-          <Suspense fallback={<p role="status">Loading Markdown editor…</p>}>
-            <MarkdownEditor aria-label="Markdown editor" value={current.content} onChange={(content) => edit({ content })} />
+          <Suspense fallback={<p role="status">{t.loadingEditor}</p>}>
+            <MarkdownEditor aria-label={t.editorAria} value={current.content} onChange={(content) => edit({ content })} />
           </Suspense>
         </div>
-        {view !== 'editor' && <section className="document-preview" aria-label="Markdown preview">
-          <h2>Markdown preview</h2>{current.content ? <SafeMarkdown content={current.content} /> : <p className="muted">Add Markdown to preview it.</p>}
+        {view !== 'editor' && <section className="document-preview" aria-label={t.previewAria}>
+          <h2>{t.previewHeading}</h2>{current.content ? <SafeMarkdown content={current.content} /> : <p className="muted">{t.previewEmpty}</p>}
         </section>}
       </div>
-      {tooLarge && <p className="field-error" role="alert">Markdown must be at most 1 MiB.</p>}
+      {tooLarge && <p className="field-error" role="alert">{messages.documentsPage.dialog.tooLarge}</p>}
       <div className="inline-actions">
         <Button type="submit" disabled={busy || Boolean(conflict) || !canSave}>
-          {update.isPending ? 'Saving…' : 'Save document'}
+          {update.isPending ? t.saving : t.saveDocument}
         </Button>
-        <span className="muted">{bytes.toLocaleString('en')} / {documentMaxBytes.toLocaleString('en')} bytes in draft</span>
-        <span role="status">{saved ? 'Document saved.' : ''}</span>
+        <span className="muted">{t.draftBytesCounter(formatNumber(bytes), formatNumber(documentMaxBytes))}</span>
+        <span role="status">{saved ? t.documentSaved : ''}</span>
       </div>
     </form>
-    {deleteTarget && <ConfirmDialog open title="Delete document" description={`${deleteTarget.title} (v${deleteTarget.version})`}
-      impact="This permanently deletes the Markdown document and removes it from search results."
-      confirmLabel="Delete document" pending={remove.isPending}
+    {deleteTarget && <ConfirmDialog open title={t.deleteDocument} description={`${deleteTarget.title} (v${deleteTarget.version})`}
+      impact={t.deleteImpact}
+      confirmLabel={t.deleteDocument} pending={remove.isPending}
       onCancel={() => { if (!remove.isPending) setDeleteTarget(undefined) }}
       onConfirm={() => { void deleteConfirmed() }} />}
   </>
@@ -208,14 +212,16 @@ function DocumentEditor({ document, refresh }: { document: Document; refresh: ()
 export function DocumentDetailPage() {
   const { docId = '' } = useParams()
   const project = useProject()
+  const { messages } = useI18n()
+  const t = messages.documentsPage.detail
   const query = useDocument(project.id, docId)
   return <>
-    <p className="back-link"><Link className="text-link" to={projectPath(project.id) + '/documents'}>All documents</Link></p>
+    <p className="back-link"><Link className="text-link" to={projectPath(project.id) + '/documents'}>{t.allDocuments}</Link></p>
     {query.data
       ? <DocumentEditor key={project.id + '/' + docId} document={query.data} refresh={async () => {
         const result = await query.refetch({ throwOnError: true })
         return result.data!
       }} />
-      : <ApiContent query={query} loading="Loading document…">{null}</ApiContent>}
+      : <ApiContent query={query} loading={t.loading}>{null}</ApiContent>}
   </>
 }

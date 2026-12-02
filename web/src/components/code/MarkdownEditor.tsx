@@ -5,6 +5,7 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { EditorState, Text } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
+import { useI18n } from '@/i18n/I18nProvider'
 
 const highlights = HighlightStyle.define([
   { tag: [tags.heading, tags.strong], fontWeight: '600' },
@@ -23,6 +24,8 @@ type MarkdownEditorProps = {
 export function MarkdownEditor({
   value, onChange, 'aria-label': label, 'aria-labelledby': labelledBy,
 }: MarkdownEditorProps) {
+  const { messages } = useI18n()
+  const fallbackLabel = messages.documentsPage.detail.editorAria
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(null)
   const reportChange = useEffectEvent(onChange)
@@ -33,7 +36,7 @@ export function MarkdownEditor({
       EditorView.lineWrapping, syntaxHighlighting(highlights),
       EditorView.contentAttributes.of({
         'aria-multiline': 'true',
-        ...(labelledBy ? { 'aria-labelledby': labelledBy } : { 'aria-label': label ?? 'Markdown editor' }),
+        ...(labelledBy ? { 'aria-labelledby': labelledBy } : { 'aria-label': label ?? fallbackLabel }),
       }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) reportChange(update.state.doc.toString())
@@ -64,10 +67,10 @@ export function MarkdownEditor({
       content.setAttribute('aria-labelledby', labelledBy)
       content.removeAttribute('aria-label')
     } else {
-      content.setAttribute('aria-label', label ?? 'Markdown editor')
+      content.setAttribute('aria-label', label ?? fallbackLabel)
       content.removeAttribute('aria-labelledby')
     }
-  }, [label, labelledBy])
+  }, [label, labelledBy, fallbackLabel])
 
   return <div ref={host} className="markdown-editor" />
 }

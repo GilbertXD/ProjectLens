@@ -6,17 +6,20 @@ import { usePolicies, useRepositorySettings, useSetPolicy } from '@/api/queries'
 import { RepositorySyncAction } from '@/api/RepositorySyncAction'
 import { KeyValueList } from '@/components/shared/KeyValueList'
 import { SectionRule } from '@/components/shared/SectionRule'
-import { formatDate, policyNames, projectPath } from '@/components/shared/format'
+import { projectPath } from '@/components/shared/format'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
+import { useI18n } from '@/i18n/I18nProvider'
 import type { Repository, SyncPolicy } from '@/types/domain'
 
 function PolicyForm({ repo, kind, policy }: { repo: Repository; kind: SyncPolicy['kind']; policy?: SyncPolicy }) {
-  const label = policyNames[kind]
-  const actionLabel = kind === 'github_activity' ? label : label.toLowerCase()
+  const { locale, messages } = useI18n()
+  const t = messages.repositoryDetail.settings
+  const label = messages.policies[kind]
+  const actionLabel = locale === 'en' && kind !== 'github_activity' ? label.toLowerCase() : label
   const update = useSetPolicy(repo.project_id, repo.id, kind)
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -28,17 +31,19 @@ function PolicyForm({ repo, kind, policy }: { repo: Repository; kind: SyncPolicy
   return <form className="policy-row" onSubmit={save} onChange={() => { if (!update.isPending) update.reset() }}>
     <strong>{label}</strong>
     <label className="check"><input name="enabled" type="checkbox" defaultChecked={policy?.enabled ?? false}
-      disabled={update.isPending} />Enable {actionLabel} sync</label>
-    <Input name="interval" type="number" label={label + ' interval (seconds)'} min={1} max={31536000}
+      disabled={update.isPending} />{t.enablePolicy(actionLabel)}</label>
+    <Input name="interval" type="number" label={t.intervalLabel(label)} min={1} max={31536000}
       step={1} defaultValue={policy?.interval_seconds ?? 3600} disabled={update.isPending} required />
-    <Button size="sm" variant="secondary" type="submit" disabled={update.isPending}>Save {actionLabel} policy</Button>
-    {update.isSuccess && <span role="status">Saved</span>}
+    <Button size="sm" variant="secondary" type="submit" disabled={update.isPending}>{t.savePolicy(actionLabel)}</Button>
+    {update.isSuccess && <span role="status">{messages.common.saved}</span>}
     {update.error && <ApiFailure error={update.error} />}
   </form>
 }
 
 export function RepositorySettings({ repo }: { repo: Repository }) {
   const navigate = useNavigate()
+  const { messages, formatDate } = useI18n()
+  const t = messages.repositoryDetail.settings
   const policies = usePolicies(repo.project_id, repo.id)
   const { save, refresh, remove } = useRepositorySettings(repo.project_id, repo.id)
   const [notice, setNotice] = useState('')
@@ -52,63 +57,63 @@ export function RepositorySettings({ repo }: { repo: Repository }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const name = String(form.get('name')).trim()
-    if (!name) return setError('Enter a repository name.')
+    if (!name) return setError(t.nameRequired)
     setError('')
     setNotice('')
     refresh.reset()
     save.mutate({ name, description: String(form.get('description')).trim(),
       role: form.get('role') === 'primary' ? 'primary' : 'reference',
-    }, { onSuccess: () => setNotice('Repository settings saved.') })
+    }, { onSuccess: () => setNotice(t.savedNotice) })
   }
 
   return <>
-    <SectionRule title="Association">
+    <SectionRule title={t.associationTitle}>
       <form className="settings-form" onSubmit={submit}>
-        <Input label="Name" name="name" defaultValue={repo.name} required error={error} />
-        <Textarea label="Description" name="description" defaultValue={repo.description} />
-        <Select label="Role" name="role" defaultValue={repo.role}>
-          <option value="primary">Primary</option><option value="reference">Reference</option>
+        <Input label={t.name} name="name" defaultValue={repo.name} required error={error} />
+        <Textarea label={t.description} name="description" defaultValue={repo.description} />
+        <Select label={t.role} name="role" defaultValue={repo.role}>
+          <option value="primary">{t.primary}</option><option value="reference">{t.reference}</option>
         </Select>
         <div className="inline-actions">
-          <Button type="submit" disabled={saving}>Save repository</Button>
+          <Button type="submit" disabled={saving}>{t.saveRepository}</Button>
           <Button variant="secondary" disabled={saving} onClick={() => {
             setNotice('')
             save.reset()
-            refresh.mutate(undefined, { onSuccess: () => setNotice('Metadata refreshed.') })
-          }}>Refresh metadata</Button>
+            refresh.mutate(undefined, { onSuccess: () => setNotice(t.refreshedNotice) })
+          }}>{t.refreshMetadata}</Button>
           {notice && <span role="status">{notice}</span>}
         </div>
         {apiError && <ApiFailure error={apiError} />}
       </form>
       <KeyValueList entries={[
-        ['Source', <code>{repo.source}</code>], ['Default branch', <code>{repo.default_branch}</code>],
-        ['Metadata updated', formatDate(repo.updated_at)],
+        [t.source, <code>{repo.source}</code>], [t.defaultBranch, <code>{repo.default_branch}</code>],
+        [t.metadataUpdated, formatDate(repo.updated_at)],
       ]} />
     </SectionRule>
-    <SectionRule title="Sync policies">
-      <ApiContent query={policies} loading="Loading sync policies…">
+    <SectionRule title={t.syncPoliciesTitle}>
+      <ApiContent query={policies} loading={t.loadingPolicies}>
         {policies.data?.items.length === 0 && <p className="rule-message">
-          No sync policies are configured. Enable a policy below and save it to schedule automatic syncs.
+          {t.noPolicies}
         </p>}
         {kinds.map((kind) => <PolicyForm key={kind} repo={repo} kind={kind}
           policy={policies.data?.items.find((policy) => policy.kind === kind)} />)}
       </ApiContent>
     </SectionRule>
-    <SectionRule title="Manual sync">
+    <SectionRule title={t.manualSyncTitle}>
       <div className="inline-actions">
-        <RepositorySyncAction repo={repo} kind="commits" label="Sync commits" />
-        {repo.source_type === 'github' && <RepositorySyncAction repo={repo} kind="github_activity" label="Sync GitHub activity" />}
+        <RepositorySyncAction repo={repo} kind="commits" label={t.syncCommits} />
+        {repo.source_type === 'github' && <RepositorySyncAction repo={repo} kind="github_activity" label={t.syncGithubActivity} />}
       </div>
     </SectionRule>
-    <SectionRule title="Disassociate repository">
-      <Button variant="danger" disabled={saving} onClick={() => setDeleting(true)}>Disassociate repository</Button>
+    <SectionRule title={t.disassociateTitle}>
+      <Button variant="danger" disabled={saving} onClick={() => setDeleting(true)}>{t.disassociateAction}</Button>
     </SectionRule>
-    <ConfirmDialog open={deleting} title="Disassociate repository" description={repo.name}
+    <ConfirmDialog open={deleting} title={t.disassociateTitle} description={repo.name}
       impact={<>
-        <p>This removes the repository’s snapshots, indexed files, imported history, GitHub activity, and sync policies. Active jobs receive cancellation requests. Repository-owned documents survive as project-level documents with read-only origin provenance.</p>
+        <p>{t.disassociateImpact}</p>
         {remove.error && <ApiFailure error={remove.error} />}
       </>}
-      confirmLabel="Disassociate repository" pending={remove.isPending}
+      confirmLabel={t.disassociateAction} pending={remove.isPending}
       onCancel={() => { if (!remove.isPending) { setDeleting(false); remove.reset() } }} onConfirm={() => {
         remove.mutate(undefined, { onSuccess: () => { void navigate(projectPath(repo.project_id) + '/repositories') } })
       }} />

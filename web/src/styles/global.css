@@ -97,6 +97,13 @@
   text-decoration: none;
 }
 
+.masthead__controls {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: clamp(1rem, 3vw, 2rem);
+}
+
 .global-nav {
   display: flex;
   gap: clamp(1rem, 3vw, 2rem);
@@ -120,6 +127,49 @@
 .global-nav a.within-projects {
   border-bottom-color: var(--lens-ink);
   color: var(--lens-ink);
+}
+
+.locale-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-left: clamp(0.75rem, 2vw, 1.25rem);
+  border-left: 1px solid var(--lens-rule);
+}
+
+.locale-switch__option {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.25rem 0.375rem;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--lens-graphite);
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.locale-switch__option:hover {
+  color: var(--lens-ink);
+}
+
+.locale-switch__option[aria-pressed="true"] {
+  border-bottom-color: var(--lens-ink);
+  color: var(--lens-ink);
+  font-weight: 600;
+}
+
+.locale-switch__sep {
+  color: var(--lens-rule);
+  font-size: 0.875rem;
+  user-select: none;
+}
+
+:root[lang="zh-CN"] .home-heading h1,
+:root[lang="zh-CN"] .page-heading h1,
+:root[data-locale="zh-CN"] .home-heading h1,
+:root[data-locale="zh-CN"] .page-heading h1 {
+  line-height: 1.15;
 }
 
 .global-home, .global-page {

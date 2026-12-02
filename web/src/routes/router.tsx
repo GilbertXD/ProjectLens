@@ -6,6 +6,7 @@ import { PageHeading } from '@/components/shared/SectionRule'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { ApiContent } from '@/api/ApiFeedback'
 import { useProjectQuery } from '@/api/queries'
+import { useI18n } from '@/i18n/I18nProvider'
 import { JobsPage } from '@/pages/global/JobsPage'
 import { ProjectsPage } from '@/pages/global/ProjectsPage'
 import { SettingsPage } from '@/pages/global/SettingsPage'
@@ -20,37 +21,38 @@ const DocumentDetailPage = lazy(() => import('@/pages/project/DocumentDetailPage
   .then(({ DocumentDetailPage }) => ({ default: DocumentDetailPage })))
 
 const workspaceSections = [
-  { path: 'overview', title: 'Overview', element: <OverviewPage /> },
-  { path: 'repositories', title: 'Repositories', element: <RepositoriesPage /> },
-  { path: 'search', title: 'Search', element: <SearchPage /> },
-  { path: 'documents', title: 'Documents', element: <DocumentsPage /> },
-  { path: 'activity', title: 'Activity', element: <ActivityPage /> },
+  { path: 'overview', key: 'overview' as const, element: <OverviewPage /> },
+  { path: 'repositories', key: 'repositories' as const, element: <RepositoriesPage /> },
+  { path: 'search', key: 'search' as const, element: <SearchPage /> },
+  { path: 'documents', key: 'documents' as const, element: <DocumentsPage /> },
+  { path: 'activity', key: 'activity' as const, element: <ActivityPage /> },
 ]
 
 function ProjectLayout() {
   const { projectId } = useParams()
+  const { messages } = useI18n()
   const query = useProjectQuery(projectId ?? '')
   const project = query.data
 
   if (!project || query.error) return <main id="main-content" tabIndex={-1} className="home-container global-page">
-    <ApiContent query={query} loading="Loading project…">{null}</ApiContent>
-    <Link className="text-link" to="/">Return to Projects</Link>
+    <ApiContent query={query} loading={messages.router.loadingProject}>{null}</ApiContent>
+    <Link className="text-link" to="/">{messages.router.returnToProjects}</Link>
   </main>
 
   return (
     <div className="workspace">
       <aside className="workspace-rail">
-        <Link className="workspace-rail__back" to="/">All projects</Link>
+        <Link className="workspace-rail__back" to="/">{messages.router.allProjects}</Link>
         <div className="workspace-rail__project">
           <strong>{project.name}</strong><code>{project.slug}</code>
           <StatusBadge status={project.status} />
         </div>
-        <nav className="workspace-nav" aria-label="Project navigation">
-          {workspaceSections.map(({ path, title }) => <NavLink key={path} to={path}>{title}</NavLink>)}
+        <nav className="workspace-nav" aria-label={messages.router.projectNavigation}>
+          {workspaceSections.map(({ path, key }) => <NavLink key={path} to={path}>{messages.router.sections[key]}</NavLink>)}
         </nav>
       </aside>
       <main id="main-content" tabIndex={-1} className="workspace-main" key={project.id}>
-        <Suspense fallback={<p className="rule-message" role="status">Loading workspace view…</p>}>
+        <Suspense fallback={<p className="rule-message" role="status">{messages.router.loadingWorkspace}</p>}>
           <Outlet context={project} />
         </Suspense>
       </main>
@@ -58,13 +60,19 @@ function ProjectLayout() {
   )
 }
 
-function MissingPage({ title = 'Page not found' }: { title?: string }) {
+function MissingPage() {
+  const { messages } = useI18n()
   return (
     <main id="main-content" tabIndex={-1} className="home-container global-page">
-      <PageHeading title={title} description="Check the address or return to Projects." />
-      <Link className="text-link" to="/">Return to Projects</Link>
+      <PageHeading title={messages.router.pageNotFound} description={messages.router.pageNotFoundDesc} />
+      <Link className="text-link" to="/">{messages.router.returnToProjects}</Link>
     </main>
   )
+}
+
+function MissingWorkspacePage() {
+  const { messages } = useI18n()
+  return <PageHeading title={messages.router.workspaceNotFound} description={messages.router.workspaceNotFoundDesc} />
 }
 
 export const routes: RouteObject[] = [
@@ -82,7 +90,7 @@ export const routes: RouteObject[] = [
           ...workspaceSections.map(({ path, element }) => ({ path, element })),
           { path: 'repositories/:repoId/*', element: <RepositoryDetailPage /> },
           { path: 'documents/:docId', element: <DocumentDetailPage /> },
-          { path: '*', element: <PageHeading title="Workspace page not found" description="Choose a section in the project navigation." /> },
+          { path: '*', element: <MissingWorkspacePage /> },
         ],
       },
       { path: '*', element: <MissingPage /> },

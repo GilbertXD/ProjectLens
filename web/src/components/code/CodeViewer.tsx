@@ -3,6 +3,7 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { Compartment, EditorState, Text } from '@codemirror/state'
 import { Decoration, EditorView, drawSelection, highlightActiveLineGutter, lineNumbers } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
+import { useI18n } from '@/i18n/I18nProvider'
 import { languageForPath } from './languages'
 
 const theme = EditorView.theme({
@@ -29,6 +30,8 @@ const highlights = HighlightStyle.define([
 
 export function CodeViewer({ path, content, highlightLine }: { path: string; content: string; highlightLine?: number }) {
   const host = useRef<HTMLDivElement>(null)
+  const { messages } = useI18n()
+  const sourceCodeAria = messages.repositoryDetail.files.sourceCodeAria
 
   useEffect(() => {
     if (!host.current) return
@@ -41,7 +44,7 @@ export function CodeViewer({ path, content, highlightLine }: { path: string; con
       selection: { anchor: target?.from ?? 0 },
       extensions: [
         EditorState.readOnly.of(true), EditorView.editable.of(false),
-        EditorView.contentAttributes.of({ 'aria-label': 'Source code', 'aria-readonly': 'true', tabindex: '0' }),
+        EditorView.contentAttributes.of({ 'aria-label': sourceCodeAria, 'aria-readonly': 'true', tabindex: '0' }),
         lineNumbers(), drawSelection(), highlightActiveLineGutter(),
         theme, syntaxHighlighting(highlights), language.of([]),
         ...(target ? [EditorView.decorations.of(Decoration.set([
@@ -64,7 +67,7 @@ export function CodeViewer({ path, content, highlightLine }: { path: string; con
       active = false
       editor.destroy()
     }
-  }, [path, content, highlightLine])
+  }, [path, content, highlightLine, sourceCodeAria])
 
   return <div ref={host} className="code-viewer" />
 }

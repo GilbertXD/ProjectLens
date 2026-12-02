@@ -7,16 +7,16 @@ import { RefSelector } from '@/components/code/RefSelector'
 import { DataTable } from '@/components/shared/DataTable'
 import { SafeMarkdown } from '@/components/shared/SafeMarkdown'
 import { PageHeading, SectionRule } from '@/components/shared/SectionRule'
-import { formatDate, repositoryPath, shortSha } from '@/components/shared/format'
+import { repositoryPath, shortSha } from '@/components/shared/format'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
 import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { useI18n } from '@/i18n/I18nProvider'
 import type { Repository } from '@/types/domain'
 import { useProject } from './workspace'
 
-const views = { commits: 'Commits', issue: 'Issues', pull: 'Pull requests' } as const
-type ActivityView = keyof typeof views
+type ActivityView = 'commits' | 'issue' | 'pull'
 type DiscussionKind = Exclude<ActivityView, 'commits'>
 interface DiscussionTarget { repoId: string; number: number }
 const listLimit = 20
@@ -27,6 +27,8 @@ function commitUrl(projectId: string, repoId: string, sha: string) {
 }
 
 function CommitActivity({ repo }: { repo: Repository }) {
+  const { messages, formatDate } = useI18n()
+  const t = messages.activityPage
   const [ref, setRef] = useState('')
   const [offset, setOffset] = useState(0)
   const query = useCommits(repo.project_id, repo.id, { ref, limit: detailLimit, offset })
@@ -37,9 +39,9 @@ function CommitActivity({ repo }: { repo: Repository }) {
       <RefSelector projectId={repo.project_id} repoId={repo.id} value={ref}
         onSelect={(next) => { setRef(next?.ref ?? ''); setOffset(0) }} />
     </div>
-    <ApiContent query={query} loading="Loading commits…">
-      <DataTable label="Commits" columns={['Commit', 'Repository', 'Author', 'Committed']}
-        empty="No imported commits for this ref."
+    <ApiContent query={query} loading={t.loadingCommits}>
+      <DataTable label={t.views.commits} columns={t.commitsColumns}
+        empty={t.commitsEmpty}
         rows={(history?.items ?? []).map((commit) => ({ key: commit.hash, cells: [
           <div className="stacked-cell">
             <Link className="text-link" to={commitUrl(repo.project_id, repo.id, commit.hash)}>{commit.subject}</Link>
@@ -52,21 +54,23 @@ function CommitActivity({ repo }: { repo: Repository }) {
 }
 
 function PullCommits({ projectId, repoId, number }: DiscussionTarget & { projectId: string }) {
+  const { messages } = useI18n()
+  const t = messages.activityPage
   const [offset, setOffset] = useState(0)
   const query = usePullCommits(projectId, repoId, number, { limit: detailLimit, offset })
   const page = query.data
 
-  return <SectionRule title="Pull request commits">
-    <ApiContent query={query} loading="Loading pull request commits…">
+  return <SectionRule title={t.pullCommitsTitle}>
+    <ApiContent query={query} loading={t.loadingPullCommits}>
       {page && <>
         {page.items.length ? <ul className="result-list">{page.items.map((commit, index) => {
           const sha = commit.sha || commit.commit_id
           return <li key={sha ?? commit.id ?? index}>
             {sha ? <Link className="text-link" to={commitUrl(projectId, repoId, sha)}>
               <code>{shortSha(sha)}</code> {commit.title}
-            </Link> : commit.title || 'Commit SHA unavailable'}
+            </Link> : commit.title || t.commitShaUnavailable}
           </li>
-        })}</ul> : <p className="rule-message">No pull request commits on this page.</p>}
+        })}</ul> : <p className="rule-message">{t.noPullCommits}</p>}
         <Pagination limit={page.limit} offset={page.offset} itemCount={page.items.length}
           hasMore={page.items.length === page.limit} onOffsetChange={setOffset} />
       </>}
@@ -77,31 +81,33 @@ function PullCommits({ projectId, repoId, number }: DiscussionTarget & { project
 function Discussion({ projectId, kind, repoId, number, onClose }: DiscussionTarget & {
   projectId: string; kind: DiscussionKind; onClose: () => void
 }) {
+  const { messages, formatDate } = useI18n()
+  const t = messages.activityPage
   const [offset, setOffset] = useState(0)
   const { detail, comments } = useDiscussion(projectId, repoId, kind, number, { limit: detailLimit, offset })
   const item = detail.data
   const page = comments.data
 
-  return <SectionRule title={item?.title || (kind === 'issue' ? 'Issue' : 'Pull request')} actions={
-    <Button variant="ghost" size="sm" onClick={onClose}>Close details</Button>
+  return <SectionRule title={item?.title || (kind === 'issue' ? t.issueFallback : t.pullFallback)} actions={
+    <Button variant="ghost" size="sm" onClick={onClose}>{messages.common.closeDetails}</Button>
   }>
-    <ApiContent query={detail} loading="Loading discussion…">
+    <ApiContent query={detail} loading={t.loadingDiscussion}>
       {item && <>
         <p className="metadata"><span>#{number}</span><span>{item.user?.login}</span><span>{formatDate(item.created_at)}</span></p>
         <SafeMarkdown content={item.body ?? ''} />
       </>}
     </ApiContent>
-    <SectionRule title="Comments">
-      <ApiContent query={comments} loading="Loading comments…">
+    <SectionRule title={t.commentsTitle}>
+      <ApiContent query={comments} loading={t.loadingComments}>
         {page && <>
           {page.items.length ? <ul className="result-list">{page.items.map((comment, index) => <li key={comment.kind + '/' + (comment.id ?? index)}>
             <p className="metadata">
               <strong>{comment.user?.login}</strong><span>{formatDate(comment.created_at)}</span>
               {comment.path && <code>{comment.path}{comment.line != null ? ':' + comment.line : ''}</code>}
-              {!comment.path && comment.line != null && <span>Line {comment.line}</span>}
+              {!comment.path && comment.line != null && <span>{t.lineNumber(comment.line)}</span>}
             </p>
             <SafeMarkdown content={comment.body ?? ''} />
-          </li>)}</ul> : <p className="rule-message">No comments on this page.</p>}
+          </li>)}</ul> : <p className="rule-message">{t.noComments}</p>}
           <Pagination limit={page.limit} offset={page.offset} itemCount={page.items.length}
             hasMore={page.items.length === page.limit} onOffsetChange={setOffset} />
         </>}
@@ -114,6 +120,8 @@ function Discussion({ projectId, kind, repoId, number, onClose }: DiscussionTarg
 function Discussions({ projectId, repoId, repositories, kind }: {
   projectId: string; repoId: string; repositories: Repository[]; kind: DiscussionKind
 }) {
+  const { messages, formatDate } = useI18n()
+  const t = messages.activityPage
   const [offset, setOffset] = useState(0)
   const [selected, setSelected] = useState<DiscussionTarget>()
   const query = useActivity(projectId, repoId, kind, { limit: listLimit, offset })
@@ -121,10 +129,10 @@ function Discussions({ projectId, repoId, repositories, kind }: {
 
   return <div className={selected ? 'split-pane activity-pane' : undefined}>
     <div>
-      <ApiContent query={query} loading={'Loading ' + views[kind].toLowerCase() + '…'}>
+      <ApiContent query={query} loading={t.loadingDiscussions(kind)}>
         {page && <>
-          <DataTable label={views[kind]} columns={['Title', 'Repository', 'State', 'Updated']}
-            empty={offset ? 'No more entries. Return to the previous page.' : 'No imported GitHub activity for this selection.'}
+          <DataTable label={t.views[kind]} columns={t.discussionColumns}
+            empty={offset ? t.discussionEmptyPaginated : t.discussionEmpty}
             rows={page.items.map((item) => {
               const { repository_id: repoId, number } = item
               const active = selected?.repoId === repoId && selected.number === number
@@ -134,7 +142,7 @@ function Discussions({ projectId, repoId, repositories, kind }: {
                   #{number} {item.title}
                 </button> : item.title,
                 repositories.find((repo) => repo.id === repoId)?.name ?? repoId,
-                <StatusBadge status={item.state === 'open' ? 'Open' : item.state === 'closed' ? 'Closed' : item.state ?? '—'} />,
+                <StatusBadge status={item.state === 'open' ? 'Open' : item.state === 'closed' ? 'Closed' : item.state ?? messages.common.dash} />,
                 formatDate(item.updated_at),
               ] }
             })} />
@@ -150,6 +158,8 @@ function Discussions({ projectId, repoId, repositories, kind }: {
 
 export function ActivityPage() {
   const project = useProject()
+  const { messages } = useI18n()
+  const t = messages.activityPage
   const [view, setView] = useState<ActivityView>('commits')
   const [repoId, setRepoId] = useState('')
   const repositoriesQuery = useRepositories(project.id, { limit: 100 }, true)
@@ -158,25 +168,25 @@ export function ActivityPage() {
     ?? (view === 'commits' ? repositories[0] : undefined)
 
   return <>
-    <PageHeading title="Activity" description="Browse imported Git history and GitHub discussions." />
+    <PageHeading title={t.title} description={t.description} />
     <div className="list-toolbar">
-      <div className="subnav" role="group" aria-label="Activity view">
-        {(Object.entries(views) as [ActivityView, string][]).map(([value, label]) => <button key={value} type="button"
+      <div className="subnav" role="group" aria-label={t.viewGroupAria}>
+        {(Object.entries(t.views) as [ActivityView, string][]).map(([value, label]) => <button key={value} type="button"
           aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}
       </div>
       <div className="filters">
-        <Select label="Repository" value={selectedRepo?.id ?? ''} onChange={(event) => setRepoId(event.target.value)}>
-          {(view !== 'commits' || !repositories.length) && <option value="">{view === 'commits' ? 'Select a repository' : 'All repositories'}</option>}
+        <Select label={t.repositoryLabel} value={selectedRepo?.id ?? ''} onChange={(event) => setRepoId(event.target.value)}>
+          {(view !== 'commits' || !repositories.length) && <option value="">{view === 'commits' ? t.selectRepository : t.allRepositories}</option>}
           {repositories.map((repo) => <option value={repo.id} key={repo.id}>{repo.name}</option>)}
         </Select>
         {selectedRepo?.source_type === 'github' && <RepositorySyncAction key={selectedRepo.id} repo={selectedRepo}
-          kind="github_activity" label="Sync GitHub activity" />}
+          kind="github_activity" label={t.syncGithubActivity} />}
       </div>
     </div>
-    <ApiContent query={repositoriesQuery} loading="Loading repositories…">{null}</ApiContent>
+    <ApiContent query={repositoriesQuery} loading={t.loadingRepositories}>{null}</ApiContent>
     {view === 'commits'
       ? selectedRepo ? <CommitActivity key={selectedRepo.id} repo={selectedRepo} />
-        : repositoriesQuery.isSuccess && <p className="rule-message">Associate a repository to browse commits.</p>
+        : repositoriesQuery.isSuccess && <p className="rule-message">{t.associatePrompt}</p>
       : <Discussions key={view + '/' + (selectedRepo?.id ?? '')} projectId={project.id} repoId={selectedRepo?.id ?? ''}
           repositories={repositories} kind={view} />}
   </>

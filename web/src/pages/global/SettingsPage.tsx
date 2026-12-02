@@ -6,13 +6,17 @@ import { parseApiBaseUrl } from '@/api/connection'
 import { useDiagnostics } from '@/api/queries'
 import { KeyValueList } from '@/components/shared/KeyValueList'
 import { PageHeading, SectionRule } from '@/components/shared/SectionRule'
-import { formatDate } from '@/components/shared/format'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { useI18n } from '@/i18n/I18nProvider'
+import type { Locale } from '@/i18n/messages'
 
 export function SettingsPage() {
   const { connection, setBaseUrl, setToken } = useConnection()
+  const { locale, setLocale, messages, formatDate } = useI18n()
+  const t = messages.settingsPage
   const { health, readiness, ping } = useDiagnostics()
   const [base, setBase] = useState(connection.apiBaseUrl)
   const [token, setDraftToken] = useState(connection.getToken)
@@ -22,14 +26,14 @@ export function SettingsPage() {
   function applyBase(value: string) {
     const origin = parseApiBaseUrl(value)
     if (origin === undefined) {
-      setError('Enter an HTTP or HTTPS origin without credentials, a path, query, or fragment.')
+      setError(t.invalidBaseUrl)
       return
     }
     setBaseUrl(origin)
     setBase(origin)
     if (origin !== connection.apiBaseUrl) setDraftToken('')
     setError('')
-    setNotice('Connection settings saved.')
+    setNotice(t.connectionSaved)
     ping.reset()
   }
 
@@ -42,57 +46,66 @@ export function SettingsPage() {
     setToken(value)
     setDraftToken(value.trim())
     ping.reset()
-    setNotice(value.trim() ? 'Bearer token set for this tab.' : 'Bearer token cleared.')
+    setNotice(value.trim() ? t.tokenSet : t.tokenCleared)
   }
 
   return <main id="main-content" tabIndex={-1} className="home-container global-page">
-    <PageHeading title="Settings" description="Configure the API connection and inspect service diagnostics." />
-    <SectionRule title="API connection">
+    <PageHeading title={t.title} description={t.description} />
+    <SectionRule title={t.languageSection}>
+      <div className="settings-form">
+        <Select label={messages.locale.label} value={locale} onChange={(event) => setLocale(event.target.value as Locale)}>
+          <option value="en">{messages.locale.en}</option>
+          <option value="zh-CN">{messages.locale.zhCN}</option>
+        </Select>
+        <p className="muted">{t.languageDescription}</p>
+      </div>
+    </SectionRule>
+    <SectionRule title={t.apiConnectionSection}>
       <form className="settings-form" onSubmit={save}>
-        <Input label="API base URL" value={base} error={error} placeholder="Same-origin proxy"
+        <Input label={t.apiBaseUrl} value={base} error={error} placeholder={t.apiBaseUrlPlaceholder}
           onChange={(event) => { setBase(event.target.value); setNotice(''); setError('') }} />
         <div className="inline-actions">
-          <Button type="submit">Save connection</Button>
-          <Button variant="secondary" onClick={() => applyBase('')}>Reset API base URL</Button>
+          <Button type="submit">{t.saveConnection}</Button>
+          <Button variant="secondary" onClick={() => applyBase('')}>{t.resetBaseUrl}</Button>
         </div>
       </form>
       <form className="settings-form" onSubmit={(event) => { event.preventDefault(); applyToken(token) }}>
-        <Input label="Bearer token" type="password" autoComplete="off" value={token}
+        <Input label={t.bearerToken} type="password" autoComplete="off" value={token}
           aria-describedby="token-notice" onChange={(event) => { setDraftToken(event.target.value); setNotice(''); ping.reset() }} />
-        <p className="muted" id="token-notice">Session only. Reloading this tab or changing the API origin clears the token.</p>
+        <p className="muted" id="token-notice">{t.tokenNotice}</p>
         <div className="inline-actions">
-          <Button type="submit" variant="secondary">Set token</Button>
-          <Button variant="ghost" onClick={() => applyToken('')}>Clear token</Button>
-          <Button variant="secondary" disabled={ping.isPending} onClick={() => { setNotice(''); ping.mutate() }}>Test connection</Button>
-          {(ping.data || notice) && <span role="status">{ping.data ? 'API returned ' + ping.data.message + '.' : notice}</span>}
+          <Button type="submit" variant="secondary">{t.setToken}</Button>
+          <Button variant="ghost" onClick={() => applyToken('')}>{t.clearToken}</Button>
+          <Button variant="secondary" disabled={ping.isPending} onClick={() => { setNotice(''); ping.mutate() }}>{t.testConnection}</Button>
+          {(ping.data || notice) && <span role="status">{ping.data ? t.apiReturned(ping.data.message) : notice}</span>}
         </div>
         {ping.error && <ApiFailure error={ping.error} />}
       </form>
     </SectionRule>
     <div className="split-pane">
-      <SectionRule title="Service health" actions={<code>/healthz</code>}>
-        <ApiContent query={health} loading="Checking service health…">
+      <SectionRule title={t.serviceHealth} actions={<code>/healthz</code>}>
+        <ApiContent query={health} loading={t.checkingHealth}>
           {health.data && <KeyValueList entries={[
-            ['Status', <StatusBadge status={health.data.status} />], ['Service', health.data.service],
-            ['Environment', health.data.env], ['Version', health.data.version], ['Uptime', health.data.uptime],
-            ['Checked', formatDate(health.data.timestamp)],
+            [t.fields.status, <StatusBadge status={health.data.status} />], [t.fields.service, health.data.service],
+            [t.fields.environment, health.data.env], [t.fields.version, health.data.version], [t.fields.uptime, health.data.uptime],
+            [t.fields.checked, formatDate(health.data.timestamp)],
           ]} />}
         </ApiContent>
       </SectionRule>
-      <SectionRule title="Readiness" actions={<code>/readyz</code>}>
-        <ApiContent query={readiness} loading="Checking readiness…">
+      <SectionRule title={t.readiness} actions={<code>/readyz</code>}>
+        <ApiContent query={readiness} loading={t.checkingReadiness}>
           {readiness.data && <KeyValueList entries={[
-            ['Status', <StatusBadge status={readiness.data.status} />],
-            ['PostgreSQL', <StatusBadge status={readiness.data.checks.postgres} />],
-            ['Redis', <StatusBadge status={readiness.data.checks.redis} />],
+            [t.fields.status, <StatusBadge status={readiness.data.status} />],
+            [t.fields.postgres, <StatusBadge status={readiness.data.checks.postgres} />],
+            [t.fields.redis, <StatusBadge status={readiness.data.checks.redis} />],
           ]} />}
         </ApiContent>
       </SectionRule>
     </div>
-    <SectionRule title="API contract">
+    <SectionRule title={t.apiContract}>
       <div className="inline-actions">
-        <a className="text-link" href={connection.apiBaseUrl + '/openapi.json'} target="_blank" rel="noreferrer">OpenAPI JSON</a>
-        <a className="text-link" href={connection.apiBaseUrl + '/openapi.yaml'} target="_blank" rel="noreferrer">OpenAPI YAML</a>
+        <a className="text-link" href={connection.apiBaseUrl + '/openapi.json'} target="_blank" rel="noreferrer">{t.openApiJson}</a>
+        <a className="text-link" href={connection.apiBaseUrl + '/openapi.yaml'} target="_blank" rel="noreferrer">{t.openApiYaml}</a>
       </div>
     </SectionRule>
   </main>
